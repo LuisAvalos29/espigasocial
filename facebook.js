@@ -113,7 +113,7 @@ async function fbProgramarVarios(lista){
     }
   }
   S.fbOcupado = false; S.fbMsg = "";
-  toast(ok ? "✅ " + ok + " programadas en Facebook. Se publicarán solas." : "No se pudo programar. Revisa los errores en Semana.", 5000);
+  toast(ok ? "✅ " + ok + " programadas en Facebook. Se publicarán solas." : "No se pudo programar. Revisa los errores en Plan.", 5000);
   render();
 }
 async function fbCancelar(p){
