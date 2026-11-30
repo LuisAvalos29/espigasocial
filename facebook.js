@@ -167,7 +167,7 @@ async function fbTraerResultados(silencioso){
 function fbBox(p){
   return '<div class="aviso" style="margin-top:10px">✅ <b>Programada en Facebook</b> para el ' + esc(fechaBonita(p.fecha)) + ' a las ' + esc(p.hora) + '. Se publicará sola; no tienes que hacer nada.</div><button class="btn rojo" data-act="fbCancelar">Quitar de Facebook</button>';
 }
-function fbBotonUno(p){ return fbElegible(p) ? '<button class="btn verde" data-act="fbUno"' + (S.fbOcupado ? " disabled" : "") + '>📘 Programar en Facebook (se publica sola)</button>' : ""; }
+function fbBotonUno(p){ return !p.manual && fbElegible(p) ? '<button class="btn verde" data-act="fbUno"' + (S.fbOcupado ? " disabled" : "") + '>📘 Programar en Facebook (se publica sola)</button>' : ""; }
 function vFacebookSemana(){
   if (!S.fb) return '<div class="card"><h3>📘 Publicar solo en Facebook</h3><p class="muted small">Conecta tu página en <b>Más → Conectar Facebook</b> y tus publicaciones y Reels se programarán directo en Facebook: se publican solas aunque tengas el celular apagado.</p></div>';
   const elegibles = S.posts.filter(fbElegible), nReels = elegibles.filter(p => p.formato === "reel").length;

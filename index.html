@@ -370,10 +370,18 @@ function autoProd(m){
 }
 function abrirFoto(fid){
   const f = fotoById(fid); if (!f) return; const u = usoFoto(fid);
-  const m = modal('<img src="' + urlFoto(f) + '" style="width:100%;border-radius:12px;max-height:50vh;object-fit:cover"><label>Producto</label><select id="eCat">' + opcionesProd(f.prod) + '</select><label>Nombre a mostrar <span class="muted small">(opcional)</span></label><input id="eProd" value="' + esc(f.producto) + '"><p class="muted small">Usada ' + u.n + ' veces' + (u.ult ? ' · última: ' + esc(fechaBonita(u.ult)) : "") + '</p><button class="btn verde" data-x="ok">Guardar</button><button class="btn rojo" data-x="del">Eliminar foto</button><button class="btn borde" data-x="c">Cerrar</button>');
+  const m = modal('<img src="' + urlFoto(f) + '" style="width:100%;border-radius:12px;max-height:50vh;object-fit:cover"><label>Producto</label><select id="eCat">' + opcionesProd(f.prod) + '</select><label>Nombre a mostrar <span class="muted small">(opcional)</span></label><input id="eProd" value="' + esc(f.producto) + '"><p class="muted small">Usada ' + u.n + ' veces' + (u.ult ? ' · última: ' + esc(fechaBonita(u.ult)) : "") + '</p><button class="btn verde" data-x="pub">✍️ Armar publicación con esta foto</button><button class="btn claro" data-x="ok">Guardar cambios</button><button class="btn rojo" data-x="del">Eliminar foto</button><button class="btn borde" data-x="c">Cerrar</button>');
   m.querySelector('[data-x="c"]').onclick = () => m.remove();
   autoProd(m);
   m.querySelector('[data-x="ok"]').onclick = async () => { aplicarProd(f, m); await fotoPut(f); m.remove(); toast("Guardado"); render(); };
+  m.querySelector('[data-x="pub"]').onclick = async () => {
+    aplicarProd(f, m); await fotoPut(f);
+    const ahora = new Date(), fecha = hoyStr(), hora = String(ahora.getHours()).padStart(2, "0") + ":" + String(ahora.getMinutes()).padStart(2, "0");
+    // Publicación para copiar y pegar a mano (hora actual: no se programa con la app de Meta)
+    const p = { id: uid(), fecha, hora, fotoId: f.id, texto: componer(fecha, hora, f), estado: "pendiente", resultados: null, manual: true };
+    S.posts.push(p); S.posts.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora)); await guardarPosts();
+    m.remove(); abrirPost(p.id);
+  };
   m.querySelector('[data-x="del"]').onclick = async () => {
     if (!await confirmar("¿Eliminar esta foto de la app? (No se borra de tu galería)", "Eliminar")) return;
     await fotoDel(fid); S.fotos = S.fotos.filter(x => x.id !== fid); m.remove(); render();
