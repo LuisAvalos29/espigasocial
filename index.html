@@ -252,7 +252,7 @@ function componer(fecha, hora, foto){
   // Productos específicos usan su propia primera línea; tortilla y tienda mezclan con las generales.
   const mezcla = !pr || pr.cat === "tortilla" || pr.cat === "general";
   const gPr = pr && F(pr.ganchos);
-  partes.push(gPr && (!mezcla || Math.random() < 0.5) ? elegirFrase(gPr) : elegirFrase(F(ganchos) || (gPr || ganchos)));
+  partes.push(gPr && (!mezcla || Math.random() < 0.5) ? elegirFrase(gPr) : elegirFrase(F(mezcla ? ganchos : ganchos.filter(t => !/tortilla/i.test(t))) || (gPr || ganchos)));
   const temp = fraseTemporada(fi, fecha);
   if (temp && Math.random() < 0.6) partes.push(temp);
   else { const esp = fechasActivas(fecha), lEsp = esp.length && F(pick(esp).frases); if (lEsp && Math.random() < 0.75) partes.push(elegirFrase(lEsp)); }

@@ -358,7 +358,8 @@ function abrirIdeaVideo(){
 function vHoyNuevo(){
   let h = "";
   if (!S.fotos.length) h += '<div class="aviso">👋 ¡Bienvenido! Agrega fotos en <b>Más → Fotos</b> y luego envíalas al robot en <b>Más → Conexiones</b>.</div>';
-  else if (S.fotos.some(f => !((S.gh || {}).subidas || {})[f.id])) h += '<div class="aviso">📤 Tienes fotos nuevas que el robot todavía no tiene. Envíalas en <b>Más → Conexiones</b>.</div>';
+  else if (S.fotos.some(fotoPorEnviar)) h += '<div class="aviso">📤 Tienes fotos nuevas o cambiadas de producto que el robot todavía no tiene. Envíalas en <b>Más → Conexiones</b>.</div>';
+  else if (fichasPorEnviar()) h += '<div class="aviso">📤 Cambiaste fichas de productos. Envíalas al robot en <b>Más → Conexiones</b> para que escriba igual que la app.</div>';
   if (S.renovando) h += '<div class="aviso">✨ Renovando tus frases de este mes con IA… ' + esc(S.iaMsg || "") + '<br><span class="small">Cuando termine, envíalas al robot en Más → Conexiones.</span></div>';
   h += vRobot() + vImpulsos();
   const ag = agendaHoy(); if (ag.length) h += vAgenda();

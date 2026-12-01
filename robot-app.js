@@ -119,6 +119,10 @@ async function ghGuardar(ruta, base64, mensaje){
   const actual = await ghApi("contents/" + ruta);
   return ghApi("contents/" + ruta, "PUT", { message: mensaje, content: base64, sha: actual && actual.sha });
 }
+// Dónde vive cada foto en el robot: depende de su producto. Si cambias el producto de una foto, se mueve.
+const rutaRobot = f => "fotos/" + ((f.prod || "tienda").replace(/[^a-z0-9_-]/gi, "") || "tienda") + "/" + f.id + ".jpg";
+const fotoPorEnviar = f => (((S.gh || {}).subidas || {})[f.id]) !== rutaRobot(f);
+const fichasPorEnviar = () => !!(S.gh && S.gh.subidas && Object.keys(S.gh.subidas).length) && (S.gh.fichasEnv || "") !== JSON.stringify(fichasTodas());
 async function robotEnviar(){
   if (!S.gh || !S.gh.token) { toast("Primero pega la clave de GitHub"); return; }
   S.ghOcupado = true; render();
@@ -127,11 +131,12 @@ async function robotEnviar(){
     msg("Enviando datos del negocio, frases y promos…");
     const app = { actualizado: new Date().toISOString(), robotActivo: S.gh.activo !== false, negocio: { nombre: S.cfg.nombre, ciudad: S.cfg.ciudad, direccion: S.cfg.direccion, whatsapp: S.cfg.whatsapp, horario: S.cfg.horario, hashtags: S.cfg.hashtags }, banco: S.banco, fichas: fichasTodas(), promos: S.mkt.promos || [] };
     await ghGuardar("datos/app.json", btoa(unescape(encodeURIComponent(JSON.stringify(app, null, 1)))), "App: datos del negocio y frases");
-    const subidas = S.gh.subidas || {}, nuevas = S.fotos.filter(f => !subidas[f.id]);
+    const subidas = S.gh.subidas || {}, nuevas = S.fotos.filter(f => subidas[f.id] !== rutaRobot(f));
     for (let i = 0; i < nuevas.length; i++) {
-      const f = nuevas[i], carpeta = (f.prod || "tienda").replace(/[^a-z0-9_-]/gi, "") || "tienda", ruta = "fotos/" + carpeta + "/" + f.id + ".jpg";
-      msg("Enviando foto " + (i + 1) + " de " + nuevas.length + "…");
-      await ghGuardar(ruta, await aBase64(f.blob), "App: foto " + (f.producto || carpeta));
+      const f = nuevas[i], ruta = rutaRobot(f), vieja = subidas[f.id];
+      msg((vieja ? "Moviendo foto " : "Enviando foto ") + (i + 1) + " de " + nuevas.length + "…");
+      await ghGuardar(ruta, await aBase64(f.blob), "App: foto " + (f.producto || f.prod || "tienda"));
+      if (vieja && vieja !== ruta) { const a = await ghApi("contents/" + vieja); if (a) await ghApi("contents/" + vieja, "DELETE", { message: "App: foto cambiada de producto", sha: a.sha }); }
       subidas[f.id] = ruta; S.gh.subidas = subidas; await kvSet("gh", S.gh);
     }
     // Fotos que borraste en la app: también se quitan del robot
@@ -142,14 +147,14 @@ async function robotEnviar(){
       if (a) await ghApi("contents/" + ruta, "DELETE", { message: "App: quitar foto", sha: a.sha });
       delete subidas[id];
     }
-    S.gh.subidas = subidas; S.gh.ultimoEnvio = new Date().toISOString(); await kvSet("gh", S.gh);
+    S.gh.subidas = subidas; S.gh.ultimoEnvio = new Date().toISOString(); S.gh.fichasEnv = JSON.stringify(fichasTodas()); await kvSet("gh", S.gh);
     await robotCargar();
     toast("✅ Listo: el robot ya tiene tus fotos y frases", 4500);
   } catch(e){ toast(e.message, 7000); }
   S.ghOcupado = false; S.ghMsg = ""; render();
 }
 function vRobotConexion(){
-  const g = S.gh || {}, n = Object.keys(g.subidas || {}).length, pend = S.fotos.filter(f => !(g.subidas || {})[f.id]).length;
+  const g = S.gh || {}, n = Object.keys(g.subidas || {}).length, pend = S.fotos.filter(fotoPorEnviar).length;
   let h = '<div class="card"><h2>🤖 Robot (GitHub)</h2><p class="muted small">El robot vive en tu repositorio <b>privado</b> ' + esc(ghRepo()) + ' (nadie más ve tus fotos ni datos) y publica solo en Facebook todos los días. Desde aquí le mandas tus fotos, frases, datos del negocio y promos.</p>';
   h += '<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="ghActivo" style="width:auto"' + (g.activo !== false ? " checked" : "") + '> Robot encendido</label><p class="muted small">Si lo apagas, toca "Enviar al robot" para que se entere.</p>';
   if (g.token) h += '<p class="small">Clave de GitHub guardada ✅. Fotos en el robot: <b>' + n + '</b>' + (pend ? ' · <b>' + pend + ' nuevas por enviar</b>' : '') + '.' + (g.ultimoEnvio ? '<br><span class="muted">Último envío: ' + esc(new Date(g.ultimoEnvio).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" })) + '</span>' : '') + '</p>';
