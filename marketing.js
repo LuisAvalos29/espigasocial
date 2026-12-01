@@ -141,7 +141,7 @@ async function escribirReelsIA(items){
   if (!iaLista() || !items.length) return;
   try {
     const r = await iaLlamar("Eres la community manager de " + S.cfg.nombre + " en " + S.cfg.ciudad + ". Prepara " + items.length + " Reels de Facebook (video vertical de 12 a 15 segundos hecho con fotos). Para cada uno te digo las fotos en orden.\n\n" +
-      items.map((p, i) => "Reel " + i + ": " + p.fotoIds.map(fid => nombreFoto(fotoById(fid))).join(" → ")).join("\n") +
+      items.map((p, i) => "Reel " + i + ": " + p.fotoIds.map(fid => { const f = fotoById(fid); return f && fichaDe(f.prod) ? fichaTexto(f.prod) : nombreFoto(f); }).join(" → ")).join("\n") + "\n\n" + REGLAS_FICHA +
       "\n\nPara CADA Reel responde:\n- pantalla: un texto corto por foto (máx. 45 caracteres, con emoji); el primero debe enganchar en 2 segundos.\n- texto: la descripción para Facebook (2 a 4 líneas, menciona Macuspana, sin precios, sin pedir likes ni compartir).\n- guion: por si el dueño prefiere grabarlo él con video real: 3 a 5 tomas cortas con lo que se graba y lo que se dice.\n\nResponde SOLO JSON así:\n{\"reels\":[{\"pantalla\":[\"...\"],\"texto\":\"...\",\"guion\":\"1. ...\\n2. ...\"}]}", { json: true });
     (r.reels || []).forEach((x, i) => { const p = items[i]; if (!p || !x) return;
       if (Array.isArray(x.pantalla) && x.pantalla.length) p.pantalla = p.fotoIds.map((_, j) => String(x.pantalla[j] || x.pantalla[x.pantalla.length - 1]).slice(0, 60));
