@@ -57,7 +57,7 @@ function disponible(fi, fecha){ return !fi || fi.todoAnio !== false || !fi.tempo
 const fechaMD = md => { const [m, d] = String(md || "").split("-").map(Number); return m ? d + " " + MESES[m - 1] : ""; };
 
 /* ---------- Frases congruentes ---------- */
-const RX_FRESCO = /\b(fresc(o|a|os|as|ura)\b|aroma|olor(cito)? a\b|reci[eé]n (hech|salid|cortad|cosechad)|calientit|vapor\b|jugos|madur|cosech|huerta|de temporada natural)/i;
+const RX_FRESCO = /\b(fresc(o|a|os|as|ura)\b|aroma|olor(cito)? a\b|reci[eé]n (hech|salid|cortad|cosechad)|calientit|vapor\b|jugos|madur|cosech|huerta|de temporada natural|a mordidas|escoge (los|las) más|más bonit|fruta lista)/i;
 const RX_TORTILLA = /calientit|reci[eé]n hech|vapor\b|de la m[aá]quina|salieron/i;
 const RX_UNIDAD = /\bpor (pieza|kilo|medio kilo|litro|lata|bote|botella|bolsa|paquete|caja|bulto|costal|docena|rollo)s?\b/gi;
 function fraseOk(t, fi){
