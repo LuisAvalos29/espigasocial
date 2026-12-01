@@ -379,7 +379,7 @@ function abrirFoto(fid){
     const ahora = new Date(), fecha = hoyStr(), hora = String(ahora.getHours()).padStart(2, "0") + ":" + String(ahora.getMinutes()).padStart(2, "0");
     // Publicación para copiar y pegar a mano (hora actual: no se programa con la app de Meta)
     const p = { id: uid(), fecha, hora, fotoId: f.id, texto: componer(fecha, hora, f), estado: "pendiente", resultados: null, manual: true };
-    S.posts.push(p); S.posts.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora)); await guardarPosts();
+    S.posts.push(p); S.posts.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora)); await guardarPosts(); await kvSet("usados", S.usados);
     m.remove(); abrirPost(p.id);
   };
   m.querySelector('[data-x="del"]').onclick = async () => {
@@ -429,6 +429,7 @@ function render(){
 function estadoPill(p){
   if (p.estado === "publicada") return '<span class="pill v">Publicada</span>';
   if (p.estado === "omitida") return '<span class="pill r">Omitida</span>';
+  if (p.manual && p.fecha === hoyStr()) return '<span class="pill v">Lista para publicar</span>';
   return dt(p) < new Date() ? '<span class="pill r">Pendiente</span>' : '<span class="pill">Programada</span>';
 }
 function filaPost(p){
@@ -456,7 +457,7 @@ function tarjeta(p, destacada){
     h += '<button class="btn verde" data-act="hecha">✔ Ya lo publiqué</button>';
     h += '<div class="row"><button class="btn borde" data-act="editar">✏️ Editar</button><button class="btn borde" data-act="otro">🔄 Otra combinación</button></div>';
     if (iaLista()) h += '<button class="btn claro" data-act="textoIA"' + (S.iaPost === p.id ? " disabled" : "") + '>' + (S.iaPost === p.id ? "✨ La IA está viendo la foto…" : "✨ Texto con IA (mirando la foto)") + '</button>';
-    h += '<div class="row"><button class="btn borde" data-act="cal">📅 Al calendario</button><button class="btn rojo" data-act="omitir">Omitir</button></div>';
+    h += p.manual ? '<button class="btn rojo" data-act="omitir">Omitir</button>' : '<div class="row"><button class="btn borde" data-act="cal">📅 Al calendario</button><button class="btn rojo" data-act="omitir">Omitir</button></div>';
   }
   if (p.estado === "publicada") {
     const r = p.resultados || {};
