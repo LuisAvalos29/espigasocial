@@ -114,6 +114,7 @@ label{display:block;font-weight:700;font-size:14px;margin:10px 0 4px}
 <script src="facebook.js"></script>
 <script src="marketing.js"></script>
 <script src="robot-app.js"></script>
+<script src="ficha.js"></script>
 <script>
 "use strict";
 /* ===================== Datos por defecto ===================== */
@@ -244,16 +245,21 @@ function rellenar(t, foto){
     .replace(/\{whatsapp\}/g, c.whatsapp).replace(/\{horario\}/g, c.horario);
 }
 function componer(fecha, hora, foto){
-  const B = S.banco, cat = foto ? foto.categoria || "general" : "general", pr = prodDe(foto);
+  const B = S.banco, cat = foto ? foto.categoria || "general" : "general", pr = prodDe(foto), fi = fichaDeFoto(foto);
+  const F = l => filtrarFrases(l, fi);   // solo frases que cuadran con la ficha del producto
   const ganchos = B.ganchos.filter(g => g.m === momento(hora) || g.m === "*").map(g => g.t);
   const partes = [];
   // Productos específicos usan su propia primera línea; tortilla y tienda mezclan con las generales.
   const mezcla = !pr || pr.cat === "tortilla" || pr.cat === "general";
-  partes.push(pr && pr.ganchos && pr.ganchos.length && (!mezcla || Math.random() < 0.5) ? elegirFrase(pr.ganchos) : elegirFrase(ganchos));
-  const esp = fechasActivas(fecha);
-  if (esp.length && Math.random() < 0.75) partes.push(elegirFrase(pick(esp).frases));
-  partes.push(elegirFrase(pr && pr.frases && pr.frases.length ? pr.frases : B.cuerpos[cat] && B.cuerpos[cat].length ? B.cuerpos[cat] : B.cuerpos.general));
-  if (Math.random() * 100 < (S.cfg.probPregunta ?? 30)) partes.push(elegirFrase(B.preguntas));
+  const gPr = pr && F(pr.ganchos);
+  partes.push(gPr && (!mezcla || Math.random() < 0.5) ? elegirFrase(gPr) : elegirFrase(F(ganchos) || (gPr || ganchos)));
+  const temp = fraseTemporada(fi, fecha);
+  if (temp && Math.random() < 0.6) partes.push(temp);
+  else { const esp = fechasActivas(fecha), lEsp = esp.length && F(pick(esp).frases); if (lEsp && Math.random() < 0.75) partes.push(elegirFrase(lEsp)); }
+  const cuerpo = elegirFrase((pr && F(pr.frases)) || F(B.cuerpos[cat]) || F(B.cuerpos.general) || (pr && pr.frases && pr.frases.length ? pr.frases : B.cuerpos[cat] && B.cuerpos[cat].length ? B.cuerpos[cat] : B.cuerpos.general));
+  partes.push(cuerpo);
+  const venta = fraseVenta(fi, cuerpo); if (venta && Math.random() < 0.7) partes.push(venta);
+  if (Math.random() * 100 < (S.cfg.probPregunta ?? 30)) partes.push(elegirFrase(F(B.preguntas) || B.preguntas));
   partes.push(elegirFrase(B.cierres));
   const tags = (S.cfg.hashtags + " " + ((pr && pr.tags) || B.tagsCategoria[cat] || "")).trim();
   return partes.filter(Boolean).map(t => rellenar(t, foto)).join("\n\n") + "\n\n" + tags;
@@ -265,10 +271,11 @@ function elegirFotos(n){
   const hace7 = (() => { const d = new Date(); d.setDate(d.getDate() - 7); return ymd(d); })();
   const res = []; let prev = null;
   for (let i = 0; i < n; i++) {
-    let c = S.fotos.filter(f => !prev || (f.id !== prev.id && f.categoria !== prev.categoria));
-    if (!c.length) c = S.fotos.filter(f => !prev || f.id !== prev.id);
-    if (!c.length) c = S.fotos.slice();
-    const w = c.map(f => { const u = uso[f.id]; let x = 1 / (1 + u.n); if (u.ult && u.ult >= hace7) x *= 0.25; if (f.categoria === "tortilla") x *= 1.5; if (S.mkt && S.mkt.retirados && S.mkt.retirados[f.prod] > hoyStr()) x *= 0.02; return x; });
+    const hoyD = hoyStr(), dispo = S.fotos.filter(f => disponible(fichaDeFoto(f), hoyD)), base = dispo.length ? dispo : S.fotos;   // fuera de temporada no se eligen solas
+    let c = base.filter(f => !prev || (f.id !== prev.id && f.categoria !== prev.categoria));
+    if (!c.length) c = base.filter(f => !prev || f.id !== prev.id);
+    if (!c.length) c = base.slice();
+    const w = c.map(f => { const u = uso[f.id]; let x = 1 / (1 + u.n); if (u.ult && u.ult >= hace7) x *= 0.25; if (f.categoria === "tortilla") x *= 1.5; if (enTemporada(fichaDeFoto(f), hoyStr())) x *= 2; if (S.mkt && S.mkt.retirados && S.mkt.retirados[f.prod] > hoyStr()) x *= 0.02; return x; });
     let r = Math.random() * w.reduce((a,b) => a+b, 0), k = 0;
     while (k < c.length - 1 && (r -= w[k]) > 0) k++;
     res.push(c[k]); prev = c[k]; uso[c[k].id] = { n: uso[c[k].id].n + 1, ult: hoyStr() };
@@ -343,12 +350,13 @@ async function onFiles(ev){
 function opcionesCat(sel){ return Object.entries(S.banco.categorias).map(([k, v]) => '<option value="' + k + '"' + (k === sel ? " selected" : "") + '>' + esc(v) + '</option>').join(""); }
 function etiquetar(lista, i){
   const f = lista[i]; if (!f) { toast("✅ Fotos listas"); return; }
-  const m = modal('<p class="muted small" style="margin-top:0">Foto ' + (i+1) + ' de ' + lista.length + ': ¿qué producto es?</p><img src="' + urlFoto(f) + '" style="width:100%;border-radius:12px;max-height:45vh;object-fit:cover"><label>Producto</label><select id="eCat">' + opcionesProd(f.prod) + '</select><label>Nombre a mostrar <span class="muted small">(opcional, ej. "Leche Lala deslactosada")</span></label><input id="eProd" value="' + esc(f.producto) + '"><div class="row"><button class="btn borde" data-x="skip">Saltar</button><button class="btn verde" data-x="ok">Siguiente</button></div>');
+  const m = modal('<p class="muted small" style="margin-top:0">Foto ' + (i+1) + ' de ' + lista.length + ': ¿qué producto es?</p><img src="' + urlFoto(f) + '" style="width:100%;border-radius:12px;max-height:45vh;object-fit:cover"><div id="iaFoto"></div><label>Producto</label><select id="eCat">' + opcionesProd(f.prod) + '</select><label>Nombre a mostrar <span class="muted small">(opcional, ej. "Leche Lala deslactosada")</span></label><input id="eProd" value="' + esc(f.producto) + '"><div class="row"><button class="btn borde" data-x="skip">Saltar</button><button class="btn verde" data-x="ok">Siguiente</button></div>');
   const fin = async guardar => {
     if (guardar) { aplicarProd(f, m); await fotoPut(f); }
     m.remove(); render(); etiquetar(lista, i + 1);
   };
   autoProd(m);
+  if (iaLista()) iaSugerirEnModal(m, f);
   m.querySelector('[data-x="ok"]').onclick = () => fin(true);
   m.querySelector('[data-x="skip"]').onclick = () => fin(false);
 }
@@ -370,12 +378,15 @@ function autoProd(m){
 }
 function abrirFoto(fid){
   const f = fotoById(fid); if (!f) return; const u = usoFoto(fid);
-  const m = modal('<img src="' + urlFoto(f) + '" style="width:100%;border-radius:12px;max-height:50vh;object-fit:cover"><label>Producto</label><select id="eCat">' + opcionesProd(f.prod) + '</select><label>Nombre a mostrar <span class="muted small">(opcional)</span></label><input id="eProd" value="' + esc(f.producto) + '"><p class="muted small">Usada ' + u.n + ' veces' + (u.ult ? ' · última: ' + esc(fechaBonita(u.ult)) : "") + '</p><button class="btn verde" data-x="pub">✍️ Armar publicación con esta foto</button><button class="btn claro" data-x="ok">Guardar cambios</button><button class="btn rojo" data-x="del">Eliminar foto</button><button class="btn borde" data-x="c">Cerrar</button>');
+  const m = modal('<img src="' + urlFoto(f) + '" style="width:100%;border-radius:12px;max-height:50vh;object-fit:cover"><div id="iaFoto">' + (iaLista() ? '<button class="btn claro" data-x="iaId">✨ ¿Qué producto es? (que lo vea la IA)</button>' : "") + '</div><label>Producto</label><select id="eCat">' + opcionesProd(f.prod) + '</select><label>Nombre a mostrar <span class="muted small">(opcional)</span></label><input id="eProd" value="' + esc(f.producto) + '"><p class="muted small">Usada ' + u.n + ' veces' + (u.ult ? ' · última: ' + esc(fechaBonita(u.ult)) : "") + '</p><button class="btn verde" data-x="pub">✍️ Armar publicación con esta foto</button><button class="btn claro" data-x="ok">Guardar cambios</button><button class="btn rojo" data-x="del">Eliminar foto</button><button class="btn borde" data-x="c">Cerrar</button>');
   m.querySelector('[data-x="c"]').onclick = () => m.remove();
   autoProd(m);
   m.querySelector('[data-x="ok"]').onclick = async () => { aplicarProd(f, m); await fotoPut(f); m.remove(); toast("Guardado"); render(); };
+  m.querySelector('[data-x="iaId"]') && (m.querySelector('[data-x="iaId"]').onclick = () => iaSugerirEnModal(m, f));
   m.querySelector('[data-x="pub"]').onclick = async () => {
     aplicarProd(f, m); await fotoPut(f);
+    const fi = fichaDeFoto(f);
+    if (!disponible(fi, hoyStr()) && !await confirmar("Este producto es de temporada (" + fechaMD(fi.temporada.desde) + " al " + fechaMD(fi.temporada.hasta) + ") y hoy está fuera de sus fechas. ¿Armar la publicación de todos modos?", "Sí, armarla")) return;
     const ahora = new Date(), fecha = hoyStr(), hora = String(ahora.getHours()).padStart(2, "0") + ":" + String(ahora.getMinutes()).padStart(2, "0");
     // Publicación para copiar y pegar a mano (hora actual: no se programa con la app de Meta)
     const p = { id: uid(), fecha, hora, fotoId: f.id, texto: componer(fecha, hora, f), estado: "pendiente", resultados: null, manual: true };
@@ -500,9 +511,11 @@ function vSemana(){
 }
 function vFotos(){
   let h = '<div class="card"><h2>📷 Fotos de tus productos</h2><p class="muted small">Agrega fotos de tu galería (puedes elegir varias). A cada una dile de qué producto es, para que el texto combine.</p><button class="btn verde" id="btnSubir">＋ Agregar fotos</button><p class="muted small" style="margin-bottom:0">' + S.fotos.length + ' fotos guardadas en este celular.</p>' + (S.fotos.some(f => !f.prod) ? '<div class="aviso" style="margin:10px 0 0">⚠️ Algunas fotos no tienen producto exacto. Tócalas y elige el producto para que el texto hable de él.</div>' : "") + '</div>';
+  h += vRevisarFotos();
+  if (S.fotos.some(f => !disponible(fichaDeFoto(f), hoyStr()))) h += '<p class="muted small">💤 = producto fuera de temporada: no se publica solo hasta sus fechas.</p>';
   if (S.fotos.length) {
     h += '<div class="grid">';
-    S.fotos.forEach(f => h += '<div class="it" data-foto="' + f.id + '"><img loading="lazy" src="' + urlFoto(f) + '" alt=""><span class="n">' + usoFoto(f.id).n + '×</span><div class="lab">' + esc(nombreFoto(f)) + (f.prod ? "" : " ⚠️") + '</div></div>');
+    S.fotos.forEach(f => h += '<div class="it" data-foto="' + f.id + '"><img loading="lazy" src="' + urlFoto(f) + '" alt=""><span class="n">' + usoFoto(f.id).n + '×</span><div class="lab">' + esc(nombreFoto(f)) + (f.prod ? "" : " ⚠️") + (disponible(fichaDeFoto(f), hoyStr()) ? "" : " 💤") + '</div></div>');
     h += '</div>';
   }
   return h;
@@ -515,9 +528,10 @@ function vFrases(){
   const lista = listaSeccion(sec);
   if (sec.startsWith("p:")) {
     const k = sec.slice(2), pr = S.banco.productos[k];
+    if (fichaDe(k)) h = h.replace(/<div class="card">$/, "") + vFicha(k) + '<div class="card">';
     [["ganchos","Primeras líneas de este producto"],["frases","Textos de este producto"]].forEach(([campo, tit]) => {
       h += '<h3 style="margin-top:12px">' + tit + '</h3>';
-      (pr[campo] || []).forEach((t, i) => h += '<div class="frase"><span>' + esc(t) + '</span><button data-delp="' + campo + ':' + i + '">✕</button></div>');
+      (pr[campo] || []).forEach((t, i) => h += '<div class="frase"><span>' + (fraseOk(t, fichaDe(k)) ? "" : "🚫 ") + esc(t) + '</span><button data-delp="' + campo + ':' + i + '">✕</button></div>');
       h += '<div class="row" style="margin-top:6px"><input data-addp-in="' + campo + '" placeholder="Nueva frase…"><button class="btn claro" style="flex:none;width:auto;margin:0" data-addp="' + campo + '">＋</button></div>';
     });
     if (iaLista()) h += S.iaOcupada ? '<button class="btn" disabled>✨ Escribiendo…</button>' : '<button class="btn" id="btnIAProd">✨ Escribir más frases con IA (1 consulta)</button>';
@@ -609,7 +623,7 @@ function bind(v){
     q("btnRehacer") && (q("btnRehacer").onclick = async () => { const l = S.posts.filter(p => p.fecha >= hoyStr() && p.estado === "pendiente" && !p.formato); l.forEach(p => p.texto = componer(p.fecha, p.hora, fotoById(p.fotoId))); await guardarPosts(); await kvSet("usados", S.usados); toast("✨ " + l.length + " textos rehechos"); render(); });
     q("btnBorrar") && (q("btnBorrar").onclick = async () => { if (!await confirmar("¿Borrar todas las publicaciones pendientes desde hoy? Las fotos no se borran.", "Borrar")) return; S.posts = S.posts.filter(p => !(p.fecha >= hoyStr() && p.estado === "pendiente")); await guardarPosts(); render(); });
   }
-  if (v === "fotos") { q("btnSubir").onclick = () => q("fileIn").click(); $app.querySelectorAll("[data-foto]").forEach(el => el.onclick = () => abrirFoto(el.dataset.foto)); }
+  if (v === "fotos") { bindRevisarFotos(); q("btnSubir").onclick = () => q("fileIn").click(); $app.querySelectorAll("[data-foto]").forEach(el => el.onclick = () => abrirFoto(el.dataset.foto)); }
   if (v === "frases") {
     const sec = S.secFrases || "ganchos";
     q("secSel").onchange = e => { S.secFrases = e.target.value; render(); };
@@ -639,6 +653,7 @@ function bind(v){
     $app.querySelectorAll("[data-addf]").forEach(b => b.onclick = async () => { const i = Number(b.dataset.addf), inp = $app.querySelector('[data-addf-in="' + i + '"]'); const t = inp.value.trim(); if (!t) return; S.banco.fechas[i].frases.push(t); await guardarBanco(); render(); });
     q("btnAddFrase") && (q("btnAddFrase").onclick = async () => { const t = q("nueva").value.trim(); if (!t) return; const l = listaSeccion(sec); l.push(sec === "ganchos" ? { m: q("nuevaM").value, t } : t); await guardarBanco(); toast("Frase agregada"); render(); });
     q("btnProbar").onclick = () => { const k = sec.startsWith("p:") ? sec.slice(2) : null, delProd = k ? S.fotos.filter(x => x.prod === k) : [], f = delProd.length ? pick(delProd) : pick(S.fotos), hora = ahoraHM(); const m = modal(vistaFacebook({ texto: componer(hoyStr(), hora, f) }, f) + '<button class="btn borde">Cerrar</button>'); m.querySelector(".btn").onclick = () => m.remove(); };
+    if (sec.startsWith("p:")) bindFicha(sec.slice(2));
     q("btnReset").onclick = async () => { if (!await confirmar("¿Regresar todas las frases a las originales? Se pierden las que agregaste.", "Restaurar")) return; S.banco = clone(BANCO_INICIAL); await guardarBanco(); render(); };
   }
   if (v === "mas") {
@@ -814,7 +829,7 @@ function contextoIA(){
 const REGLAS_FRASES = "Reglas:\n- Español de México, cálido y de barrio, con toques de Macuspana/Tabasco cuando venga al caso.\n- NO incluyas precios, descuentos, ubicación, WhatsApp ni hashtags (la app los agrega aparte).\n- NO uses engagement bait (\"comenta SÍ\", \"dale like si…\").\n- No inventes servicios (como entregas a domicilio) ni características que no sean de conocimiento común.\n- Puedes usar {nombre} para el nombre del negocio.\n- Frases distintas entre sí y concretas: cada una debe hablar claramente del producto.";
 function promptProductos(claves, n, mesTxt){
   return "Eres la community manager de un negocio local. Escribe FRASES SUELTAS que una app combinará al azar para armar publicaciones de Facebook" + (mesTxt ? " durante " + mesTxt + " (piensa en clima, temporada, fechas y quincenas de ese mes)" : "") + ".\n\n" + contextoIA() + "\n\n" + REGLAS_FRASES +
-    "\n\nProductos (clave: nombre):\n" + claves.map(k => k + ": " + S.banco.productos[k].nombre).join("\n") +
+    "\n\n" + REGLAS_FICHA + "\n\nProductos (clave: nombre y ficha):\n" + claves.map(k => k + ": " + fichaTexto(k)).join("\n") +
     "\n\nPara CADA producto escribe 3 \"ganchos\" (primera línea de la publicación: máximo 90 caracteres, empieza con un emoji, llama la atención y menciona el producto o su uso) y " + n + " \"frases\" (1 o 2 oraciones: usos, antojos, recetas sencillas, presentaciones, para quién es).\nResponde SOLO JSON así:\n{\"productos\":{\"clave\":{\"ganchos\":[\"...\"],\"frases\":[\"...\"]}}}";
 }
 async function frasesProductoIA(key, n = 6){
@@ -849,7 +864,7 @@ async function paqueteMesIA(mesVal, n){
 async function textoIAPublicacion(p){
   const f = fotoById(p.fotoId), pr = prodDe(f), c = S.cfg;
   const prompt = "Eres la community manager de " + c.nombre + ", en " + c.ciudad + ". Escribe UNA publicación de Facebook lista para copiar y pegar, para publicarse el " + fechaBonita(p.fecha) + " a las " + p.hora + ".\n\n" + contextoIA() +
-    "\n\nLa foto adjunta es de: " + (f ? nombreFoto(f) : "la tienda") + ". Describe lo que se ve de forma antojable y concreta.\n\nReglas:\n- Español de México, cálido, de barrio. 3 a 7 líneas cortas, emojis con moderación.\n- La primera línea debe enganchar (es lo único que se ve antes de \"Ver más\").\n- Menciona el producto y Macuspana.\n- NO inventes precios, promociones ni servicios a domicilio. Sin engagement bait.\n- Termina con este bloque tal cual:\n📍 " + c.direccion + "\n📲 WhatsApp: " + c.whatsapp + "\n🕕 Abrimos " + c.horario + "\n\n" + c.hashtags + " " + ((pr && pr.tags) || "") +
+    "\n\nLa foto adjunta es de: " + (f ? nombreFoto(f) : "la tienda") + "." + (f && fichaDe(f.prod) ? "\nFicha del producto: " + fichaTexto(f.prod) + "\n" + REGLAS_FICHA + "\n" : " ") + "Describe lo que se ve de forma antojable, concreta y congruente con cómo viene el producto.\n\nReglas:\n- Español de México, cálido, de barrio. 3 a 7 líneas cortas, emojis con moderación.\n- La primera línea debe enganchar (es lo único que se ve antes de \"Ver más\").\n- Menciona el producto y Macuspana.\n- NO inventes precios, promociones ni servicios a domicilio. Sin engagement bait.\n- Termina con este bloque tal cual:\n📍 " + c.direccion + "\n📲 WhatsApp: " + c.whatsapp + "\n🕕 Abrimos " + c.horario + "\n\n" + c.hashtags + " " + ((pr && pr.tags) || "") +
     "\n\nResponde SOLO el texto de la publicación, sin comillas ni explicaciones.";
   return await iaLlamar(prompt, { images: f ? [f.blob] : [] });
 }
@@ -985,7 +1000,7 @@ async function prepararTarea(id){
     S.tarOcupada = true; S.tarMsg = "La IA está escribiendo tus Reels…"; render();
     try {
       const r = await iaLlamar("Eres la community manager de " + S.cfg.nombre + " en " + S.cfg.ciudad + ". Prepara " + items.length + " Reels de Facebook (video vertical de 12 a 15 segundos hecho con fotos). Para cada uno te digo las fotos en orden.\n\n" +
-        items.map((p, i) => "Reel " + i + ": " + p.fotoIds.map(fid => nombreFoto(fotoById(fid))).join(" → ")).join("\n") +
+        items.map((p, i) => "Reel " + i + ": " + p.fotoIds.map(fid => { const f = fotoById(fid); return f && fichaDe(f.prod) ? fichaTexto(f.prod) : nombreFoto(f); }).join(" → ")).join("\n") + "\n\n" + REGLAS_FICHA +
         "\n\nPara CADA Reel responde:\n- pantalla: un texto corto por foto (máx. 45 caracteres, con emoji) que se verá encima de esa foto; el primero debe enganchar en 2 segundos.\n- texto: la descripción para Facebook (2 a 4 líneas, menciona Macuspana, sin precios, sin engagement bait).\n- guion: por si el dueño prefiere grabarlo él: 3 a 5 tomas cortas con lo que se graba y lo que se dice.\n\nResponde SOLO JSON así:\n{\"reels\":[{\"pantalla\":[\"...\"],\"texto\":\"...\",\"guion\":\"1. ...\\n2. ...\"}]}", { json: true });
       (r.reels || []).forEach((x, i) => { const p = items[i]; if (!p || !x) return;
         if (Array.isArray(x.pantalla) && x.pantalla.length) p.pantalla = p.fotoIds.map((_, j) => String(x.pantalla[j] || x.pantalla[x.pantalla.length - 1]).slice(0, 60));
@@ -1187,7 +1202,7 @@ const blobADataURL = b => new Promise(r => { const fr = new FileReader(); fr.onl
 async function respaldo(){
   toast("Preparando respaldo…");
   const fotos = []; for (const f of S.fotos) fotos.push({ id: f.id, categoria: f.categoria, prod: f.prod || "", producto: f.producto, creada: f.creada, data: await blobADataURL(f.blob) });
-  const json = JSON.stringify({ app: "espiga-social", version: 1, fecha: new Date().toISOString(), cfg: S.cfg, banco: S.banco, posts: S.posts, tareas: S.tareas, mkt: S.mkt, caja: S.caja, hechos: S.hechos, fotos });
+  const json = JSON.stringify({ app: "espiga-social", version: 1, fecha: new Date().toISOString(), cfg: S.cfg, banco: S.banco, posts: S.posts, tareas: S.tareas, mkt: S.mkt, caja: S.caja, hechos: S.hechos, fichas: S.fichas, fotos });
   descargar("respaldo-espiga-" + hoyStr() + ".json", new Blob([json], { type: "application/json" }));
 }
 // Cuando cambia la versión de banco.js: toma los productos nuevos, pero conserva los productos
@@ -1216,7 +1231,7 @@ async function restaurar(ev){
   try { for (const f of d.fotos || []) { const blob = await (await fetch(f.data)).blob(); fotos.push({ id: f.id, categoria: f.categoria, prod: f.prod || "", producto: f.producto, creada: f.creada, blob }); } }
   catch(e){ toast("No se pudieron leer las fotos del respaldo. No se cambió nada.", 5000); return; }
   await tx("fotos", "readwrite", s => { s.clear(); fotos.forEach(x => s.put(x)); });
-  S.cfg = Object.assign(clone(DEFAULT_CFG), d.cfg || {}); S.banco = actualizarBanco(d.banco || clone(BANCO_INICIAL)); S.posts = d.posts || []; S.tareas = d.tareas || []; await kvSet("tareas", S.tareas); S.mkt = Object.assign(clone(MKT_DEF), d.mkt || {}); S.caja = d.caja || {}; S.hechos = d.hechos || {}; await kvSet("mkt", S.mkt); await kvSet("caja", S.caja); await kvSet("hechos", S.hechos);
+  S.cfg = Object.assign(clone(DEFAULT_CFG), d.cfg || {}); S.banco = actualizarBanco(d.banco || clone(BANCO_INICIAL)); S.posts = d.posts || []; S.fichas = d.fichas || {}; await kvSet("fichas", S.fichas); S.tareas = d.tareas || []; await kvSet("tareas", S.tareas); S.mkt = Object.assign(clone(MKT_DEF), d.mkt || {}); S.caja = d.caja || {}; S.hechos = d.hechos || {}; await kvSet("mkt", S.mkt); await kvSet("caja", S.caja); await kvSet("hechos", S.hechos);
   Object.values(S.urls).forEach(u => URL.revokeObjectURL(u)); S.urls = {}; S.fotos = fotos.sort((a,b) => (b.creada||"").localeCompare(a.creada||""));
   await guardarCfg(); await guardarBanco(); await guardarPosts(); toast("✅ Respaldo restaurado"); render();
 }
@@ -1233,6 +1248,7 @@ async function init(){
   S.ia = (await kvGet("ia")) || null;
   S.ajustes = (await kvGet("ajustes")) || [];
   S.tareas = (await kvGet("tareas")) || [];
+  S.fichas = (await kvGet("fichas")) || {};
   S.mkt = Object.assign(clone(MKT_DEF), (await kvGet("mkt")) || {}); S.caja = (await kvGet("caja")) || {}; S.hechos = (await kvGet("hechos")) || {};
   setTimeout(() => renovarSiToca().catch(() => {}), 5000);
   S.fotos = ((await fotosAll()) || []).sort((a,b) => (b.creada||"").localeCompare(a.creada||""));

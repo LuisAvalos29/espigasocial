@@ -125,7 +125,7 @@ async function robotEnviar(){
   const msg = t => { S.ghMsg = t; const el = document.getElementById("ghMsg"); if (el) el.textContent = t; };
   try {
     msg("Enviando datos del negocio, frases y promos…");
-    const app = { actualizado: new Date().toISOString(), robotActivo: S.gh.activo !== false, negocio: { nombre: S.cfg.nombre, ciudad: S.cfg.ciudad, direccion: S.cfg.direccion, whatsapp: S.cfg.whatsapp, horario: S.cfg.horario, hashtags: S.cfg.hashtags }, banco: S.banco, promos: S.mkt.promos || [] };
+    const app = { actualizado: new Date().toISOString(), robotActivo: S.gh.activo !== false, negocio: { nombre: S.cfg.nombre, ciudad: S.cfg.ciudad, direccion: S.cfg.direccion, whatsapp: S.cfg.whatsapp, horario: S.cfg.horario, hashtags: S.cfg.hashtags }, banco: S.banco, fichas: fichasTodas(), promos: S.mkt.promos || [] };
     await ghGuardar("datos/app.json", btoa(unescape(encodeURIComponent(JSON.stringify(app, null, 1)))), "App: datos del negocio y frases");
     const subidas = S.gh.subidas || {}, nuevas = S.fotos.filter(f => !subidas[f.id]);
     for (let i = 0; i < nuevas.length; i++) {
