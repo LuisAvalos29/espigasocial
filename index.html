@@ -263,21 +263,13 @@ function componer(fecha, hora, foto){
   const mezcla = !pr || pr.cat === "tortilla" || pr.cat === "general";
   const gPr = pr && F(pr.ganchos);
   partes.push(gPr && (!mezcla || Math.random() < 0.5) ? elegirFrase(gPr) : elegirFrase(F(mezcla ? ganchos : ganchos.filter(t => !/tortilla/i.test(t))) || (gPr || ganchos)));
-  const temp = fraseTemporada(fi, fecha);
-  if (temp && Math.random() < 0.6) partes.push(temp);
-  else { const esp = fechasActivas(fecha), lEsp = esp.length && F(pick(esp).frases); if (lEsp && Math.random() < 0.75) partes.push(elegirFrase(lEsp)); }
+  // Formato corto: 1) primera línea, 2) una sola idea (temporada o fecha especial si toca, si no el texto del producto),
+  // 3) ubicación y WhatsApp, 4) hashtags (máximo 6).
+  const temp = fraseTemporada(fi, fecha), esp = fechasActivas(fecha), lEsp = esp.length && F(pick(esp).frases);
   const cuerpo = elegirFrase((pr && F(pr.frases)) || F(B.cuerpos[cat]) || F(B.cuerpos.general) || (pr && pr.frases && pr.frases.length ? pr.frases : B.cuerpos[cat] && B.cuerpos[cat].length ? B.cuerpos[cat] : B.cuerpos.general));
-  partes.push(cuerpo);
-  const venta = fraseVenta(fi, cuerpo); if (venta && Math.random() < 0.7) partes.push(venta);
-  // Pregunta solo si cuadra: la del propio producto, o las generales (de tortillas y comida) solo para tortilla/tienda.
-  // Que no mencione otro producto distinto al de la foto (p. ej. yogurt en una foto de tortillas). La foto de la tienda puede llevar cualquiera.
-  const ajenas = pr && pr.cat !== "general" ? Object.entries(B.productos).filter(([k, x]) => x !== pr && x.cat !== pr.cat)
-    .flatMap(([k, x]) => (x.claves && x.claves.length ? x.claves : [x.nombre.split(" ")[0]])).map(w => String(w).toLowerCase()).filter(w => w.length >= 4) : [];
-  const cuadra = t => !ajenas.some(w => t.toLowerCase().includes(w)) && !/botana|refresco|yogurt|coca/i.test(pr && pr.cat !== "general" && !/botana|refresco|lacteo/.test(pr.cat) ? t : "");
-  const preg = (pr && F(pr.preguntas)) || (mezcla ? (F(B.preguntas) || B.preguntas).filter(cuadra) : B.preguntas.filter(t => /producto/i.test(t)));
-  if (preg && preg.length && Math.random() * 100 < (S.cfg.probPregunta ?? 30)) partes.push(elegirFrase(preg));
-  partes.push(elegirFrase(B.cierres));
-  const tags = (S.cfg.hashtags + " " + ((pr && pr.tags) || B.tagsCategoria[cat] || "")).trim();
+  partes.push(temp && Math.random() < 0.5 ? temp : lEsp && Math.random() < 0.4 ? elegirFrase(lEsp) : cuerpo);
+  partes.push("📍 {direccion}\n📲 WhatsApp: {whatsapp}");
+  const tags = [...new Set((S.cfg.hashtags + " " + ((pr && pr.tags) || B.tagsCategoria[cat] || "")).split(/\s+/).filter(t => t.startsWith("#")))].slice(0, 6).join(" ");
   return partes.filter(Boolean).map(t => rellenar(t, foto)).join("\n\n") + "\n\n" + tags;
 }
 
@@ -880,7 +872,7 @@ async function paqueteMesIA(mesVal, n){
 async function textoIAPublicacion(p){
   const f = fotoById(p.fotoId), pr = prodDe(f), c = S.cfg;
   const prompt = "Eres la community manager de " + c.nombre + ", en " + c.ciudad + ". Escribe UNA publicación de Facebook lista para copiar y pegar, para publicarse el " + fechaBonita(p.fecha) + " a las " + p.hora + ".\n\n" + contextoIA() +
-    "\n\nLa foto adjunta es de: " + (f ? nombreFoto(f) : "la tienda") + "." + (f && fichaDe(f.prod) ? "\nFicha del producto: " + fichaTexto(f.prod) + "\n" + REGLAS_FICHA + "\n" : " ") + "Describe lo que se ve de forma antojable, concreta y congruente con cómo viene el producto.\n\nReglas:\n- Español de México, cálido, de barrio. 3 a 7 líneas cortas, emojis con moderación.\n- La primera línea debe enganchar (es lo único que se ve antes de \"Ver más\").\n- Menciona el producto y Macuspana.\n- NO inventes precios, promociones ni servicios a domicilio. Sin engagement bait.\n- Termina con este bloque tal cual:\n📍 " + c.direccion + "\n📲 WhatsApp: " + c.whatsapp + "\n🕕 Abrimos " + c.horario + "\n\n" + c.hashtags + " " + ((pr && pr.tags) || "") +
+    "\n\nLa foto adjunta es de: " + (f ? nombreFoto(f) : "la tienda") + "." + (f && fichaDe(f.prod) ? "\nFicha del producto: " + fichaTexto(f.prod) + "\n" + REGLAS_FICHA + "\n" : " ") + "Describe lo que se ve de forma antojable, concreta y congruente con cómo viene el producto.\n\nReglas:\n- Español de México, cálido, de barrio, emojis con moderación.\n- SOLO DOS cosas antes del cierre: 1) una primera línea que enganche (es lo único que se ve antes de \"Ver más\") y 2) una sola línea más sobre el producto. Nada más: sin preguntas, sin listas.\n- NO inventes precios, promociones ni servicios a domicilio. Sin engagement bait.\n- Termina con este bloque tal cual:\n📍 " + c.direccion + "\n📲 WhatsApp: " + c.whatsapp + "\n\n" + [...new Set((c.hashtags + " " + ((pr && pr.tags) || "")).split(/\s+/).filter(t => t.startsWith("#")))].slice(0, 6).join(" ") +
     "\n\nResponde SOLO el texto de la publicación, sin comillas ni explicaciones.";
   return await iaLlamar(prompt, { images: f ? [f.blob] : [] });
 }
