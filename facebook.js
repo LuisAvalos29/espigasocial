@@ -167,8 +167,12 @@ async function fbTraerResultados(silencioso){
 function fbBox(p){
   return '<div class="aviso" style="margin-top:10px">✅ <b>Programada en Facebook</b> para el ' + esc(fechaBonita(p.fecha)) + ' a las ' + esc(p.hora) + '. Se publicará sola; no tienes que hacer nada.</div><button class="btn rojo" data-act="fbCancelar">Quitar de Facebook</button>';
 }
-function fbBotonUno(p){ return !p.manual && fbElegible(p) ? '<button class="btn verde" data-act="fbUno"' + (S.fbOcupado ? " disabled" : "") + '>📘 Programar en Facebook (se publica sola)</button>' : ""; }
+function fbBotonUno(p){ return false && fbElegible(p) ? '<button class="btn verde" data-act="fbUno"' + (S.fbOcupado ? " disabled" : "") + '>📘 Programar en Facebook (se publica sola)</button>' : ""; }
 function vFacebookSemana(){
+  // Se publica a mano con Meta Business Suite (la app de Meta no está aprobada): guía en lugar del botón de programar.
+  return '<div class="card"><h3>📘 Programar la semana en Business Suite</h3><ol class="small" style="padding-left:18px"><li>Abre <b>Business Suite → Planificador</b> (botón abajo).</li><li>Toca una publicación de esta lista → <b>Copiar texto</b> y <b>Compartir foto</b> (Guardar imagen).</li><li>En Business Suite: <b>Crear publicación</b> → pega el texto → agrega la foto → <b>Programar</b> con el día y la hora de la tarjeta.</li><li>Regresa y toca <b>✔ Ya lo publiqué</b>. Sigue con la siguiente.</li></ol><a class="btn verde" href="https://business.facebook.com/latest/content_calendar" target="_blank" rel="noopener">Abrir Business Suite</a></div>';
+}
+function vFacebookSemanaApi(){
   if (!S.fb) return '<div class="card"><h3>📘 Publicar solo en Facebook</h3><p class="muted small">Conecta tu página en <b>Más → Conectar Facebook</b> y tus publicaciones y Reels se programarán directo en Facebook: se publican solas aunque tengas el celular apagado.</p></div>';
   const elegibles = S.posts.filter(fbElegible), nReels = elegibles.filter(p => p.formato === "reel").length;
   const prog = S.posts.filter(p => p.fbEstado === "programada" && p.estado === "pendiente").length;

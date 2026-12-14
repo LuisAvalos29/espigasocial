@@ -152,6 +152,7 @@ function tx(store, mode, fn){
 const kvGet = k => tx("kv", "readonly", s => s.get(k));
 const kvSet = (k, v) => tx("kv", "readwrite", s => s.put(v, k));
 const fotosAll = () => tx("fotos", "readonly", s => s.getAll());
+const fotoGet = id => tx("fotos", "readonly", s => s.get(id));
 const fotoPut = f => tx("fotos", "readwrite", s => s.put(f));
 const fotoDel = id => tx("fotos", "readwrite", s => s.delete(id));
 
@@ -175,6 +176,15 @@ const ahoraHM = () => { const d = new Date(); return pad(d.getHours()) + ":" + p
 const dt = p => { const d = parseYmd(p.fecha); const [h,m] = p.hora.split(":").map(Number); d.setHours(h, m, 0, 0); return d; };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const fotoById = id => S.fotos.find(f => f.id === id);
+// En iPhone, las fotos guardadas a veces dejan de verse tras un rato ("WebKitBlobResource"): se copian a memoria al abrir la app.
+async function fotosEnMemoria(lista){ for (const f of lista) { try { if (f.blob) f.blob = new Blob([await f.blob.arrayBuffer()], { type: f.blob.type || "image/jpeg" }); } catch(e){} } }
+document.addEventListener("error", async ev => {
+  const img = ev.target; if (!img || img.tagName !== "IMG" || !img.src.startsWith("blob:") || img.dataset.reintento) return;
+  const id = Object.keys(S.urls || {}).find(k => S.urls[k] === img.src), f = id && S.fotos.find(x => x.id === id); if (!f) return;
+  img.dataset.reintento = "1";
+  try { const b = await fotoGet(id); if (b && b.blob) { f.blob = new Blob([await b.blob.arrayBuffer()], { type: "image/jpeg" }); } } catch(e){}
+  S.urls[id] = URL.createObjectURL(f.blob); document.querySelectorAll("img").forEach(x => { if (x.src === img.src) x.src = S.urls[id]; }); img.src = S.urls[id];
+}, true);
 const urlFoto = f => { if (!f) return ""; if (!S.urls[f.id]) S.urls[f.id] = URL.createObjectURL(f.blob); return S.urls[f.id]; };
 function toast(msg, ms = 2400){ const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
 function modal(html){
@@ -259,7 +269,13 @@ function componer(fecha, hora, foto){
   const cuerpo = elegirFrase((pr && F(pr.frases)) || F(B.cuerpos[cat]) || F(B.cuerpos.general) || (pr && pr.frases && pr.frases.length ? pr.frases : B.cuerpos[cat] && B.cuerpos[cat].length ? B.cuerpos[cat] : B.cuerpos.general));
   partes.push(cuerpo);
   const venta = fraseVenta(fi, cuerpo); if (venta && Math.random() < 0.7) partes.push(venta);
-  if (Math.random() * 100 < (S.cfg.probPregunta ?? 30)) partes.push(elegirFrase(F(B.preguntas) || B.preguntas));
+  // Pregunta solo si cuadra: la del propio producto, o las generales (de tortillas y comida) solo para tortilla/tienda.
+  // Que no mencione otro producto distinto al de la foto (p. ej. yogurt en una foto de tortillas). La foto de la tienda puede llevar cualquiera.
+  const ajenas = pr && pr.cat !== "general" ? Object.entries(B.productos).filter(([k, x]) => x !== pr && x.cat !== pr.cat)
+    .flatMap(([k, x]) => (x.claves && x.claves.length ? x.claves : [x.nombre.split(" ")[0]])).map(w => String(w).toLowerCase()).filter(w => w.length >= 4) : [];
+  const cuadra = t => !ajenas.some(w => t.toLowerCase().includes(w)) && !/botana|refresco|yogurt|coca/i.test(pr && pr.cat !== "general" && !/botana|refresco|lacteo/.test(pr.cat) ? t : "");
+  const preg = (pr && F(pr.preguntas)) || (mezcla ? (F(B.preguntas) || B.preguntas).filter(cuadra) : B.preguntas.filter(t => /producto/i.test(t)));
+  if (preg && preg.length && Math.random() * 100 < (S.cfg.probPregunta ?? 30)) partes.push(elegirFrase(preg));
   partes.push(elegirFrase(B.cierres));
   const tags = (S.cfg.hashtags + " " + ((pr && pr.tags) || B.tagsCategoria[cat] || "")).trim();
   return partes.filter(Boolean).map(t => rellenar(t, foto)).join("\n\n") + "\n\n" + tags;
@@ -463,7 +479,7 @@ function tarjeta(p, destacada){
     h += fbBotonUno(p);
     h += '<div class="paso"><b class="num">1</b><button class="btn verde" data-act="copiar">Copiar texto</button></div>';
     if (f) h += '<div class="paso"><b class="num">2</b><button class="btn claro" data-act="compartir">Compartir foto</button></div>';
-    h += '<div class="paso"><b class="num">' + (f ? 3 : 2) + '</b><a class="btn" href="https://www.facebook.com/" target="_blank" rel="noopener">Abrir Facebook</a></div>';
+    h += '<div class="paso"><b class="num">' + (f ? 3 : 2) + '</b><a class="btn" href="https://business.facebook.com/latest/content_calendar" target="_blank" rel="noopener">Abrir Business Suite</a></div>';
     h += '<p class="muted small">Tip: con "Compartir foto" puedes mandarla directo a Facebook y ahí pegas el texto. Si Facebook no aparece, guárdala en tu galería y publícala desde Facebook.</p>';
     h += '<button class="btn verde" data-act="hecha">✔ Ya lo publiqué</button>';
     h += '<div class="row"><button class="btn borde" data-act="editar">✏️ Editar</button><button class="btn borde" data-act="otro">🔄 Otra combinación</button></div>';
@@ -1110,7 +1126,7 @@ function tarjetaEspecial(p, destacada){
     if (reel) h += m && m.url ? '<div class="paso"><b class="num">1</b><button class="btn claro" data-act="compMedia">Compartir / guardar video</button></div>' : '<div class="paso"><b class="num">1</b><button class="btn" data-act="video"' + (m && m.cargando ? " disabled" : "") + '>🎬 Crear video del Reel</button></div>';
     else h += m && m.url ? '<div class="paso"><b class="num">1</b><button class="btn claro" data-act="compMedia">Compartir / guardar imagen</button></div>' : '<div class="paso"><b class="num">1</b><button class="btn" data-act="histImg">🖼️ Crear imagen de la historia</button></div>';
     h += '<div class="paso"><b class="num">2</b><button class="btn verde" data-act="copiar">Copiar descripción</button></div>';
-    h += '<div class="paso"><b class="num">3</b><a class="btn" href="https://www.facebook.com/" target="_blank" rel="noopener">Abrir Facebook</a></div>';
+    h += '<div class="paso"><b class="num">3</b><a class="btn" href="https://business.facebook.com/latest/content_calendar" target="_blank" rel="noopener">Abrir Business Suite</a></div>';
     h += '<p class="muted small">En Facebook: ' + (reel ? "Crear → Reel → elige el video → agrega música de Facebook si quieres → pega la descripción." : "Crear historia → elige la imagen.") + '</p>';
     if (reel && p.guion) h += '<details style="margin-top:8px"><summary class="small" style="font-weight:700;cursor:pointer">🎥 ¿Prefieres grabarlo tú? Ver guion</summary><div class="small" style="white-space:pre-wrap;margin-top:6px">' + esc(p.guion) + '</div></details>';
     h += '<button class="btn verde" data-act="hecha">✔ Ya lo publiqué</button><div class="row"><button class="btn borde" data-act="editar">✏️ Editar</button><button class="btn rojo" data-act="omitir">Omitir</button></div>';
@@ -1252,6 +1268,7 @@ async function init(){
   S.mkt = Object.assign(clone(MKT_DEF), (await kvGet("mkt")) || {}); S.caja = (await kvGet("caja")) || {}; S.hechos = (await kvGet("hechos")) || {};
   setTimeout(() => renovarSiToca().catch(() => {}), 5000);
   S.fotos = ((await fotosAll()) || []).sort((a,b) => (b.creada||"").localeCompare(a.creada||""));
+  await fotosEnMemoria(S.fotos);
   for (const f of S.fotos) if (f.prod === undefined) { f.prod = adivinarProd(f.producto, f.categoria); const p = prodDe(f); if (p) f.categoria = p.cat; await fotoPut(f); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   S.gh = (await kvGet("gh")) || {};
