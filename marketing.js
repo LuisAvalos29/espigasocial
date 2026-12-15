@@ -536,7 +536,7 @@ function vCanal(sub){
   }
   if (sub === "grupos") {
     const hoy = hoyStr();
-    let h = '<div class="card"><h2>👥 Grupos de Facebook de Macuspana</h2><p class="small">Grupos de compra-venta y avisos de tu ciudad. Regla de la app: máximo <b>1 vez por semana por grupo</b>, <b>3 grupos por día</b>, texto distinto en cada uno y <b>sin enlaces</b>. Si un grupo te borra algo, descansa 30 días.</p><div class="row"><input id="grNom" placeholder="Nombre del grupo"><button class="btn verde" id="btnGrAdd" style="flex:none;width:auto;margin:0">＋</button></div>';
+    let h = vLema() + '<div class="card"><h2>👥 Grupos de Facebook de Macuspana</h2><p class="small">Grupos de compra-venta y avisos de tu ciudad. Regla de la app: máximo <b>1 vez por semana por grupo</b>, <b>3 grupos por día</b>, texto distinto en cada uno y <b>sin enlaces</b>. Si un grupo te borra algo, descansa 30 días.</p><input id="grNom" placeholder="Nombre del grupo"><div class="row"><input id="grUrl" placeholder="Enlace del grupo (opcional)" autocapitalize="off"><button class="btn verde" id="btnGrAdd" style="flex:none;width:auto;margin:0">＋</button></div>';
     mk.grupos.forEach((g, i) => h += '<div class="frase"><span><b>' + esc(g.nombre) + '</b><br><span class="muted small">' + (g.excluidoHasta > hoy ? "🚫 Descansa hasta " + esc(fechaBonita(g.excluidoHasta)) : g.ult ? "Última vez: " + esc(fechaBonita(g.ult)) : "Sin publicar") + '</span></span><button data-grdel="' + i + '">✕</button></div>');
     h += '<label>Días para publicar en grupos</label><div class="dias">' + DIAS_CORTOS.map((d, i) => '<label><input type="checkbox" data-grdia="' + i + '"' + (mk.diasGrupos.includes(i) ? " checked" : "") + '> ' + d + '</label>').join("") + '</div><button class="btn" id="btnGrHoy">Preparar publicaciones para grupos</button>';
     h += '<p class="muted small" style="margin-top:8px">En <b>Marketplace</b> conviene publicar lo que la gente busca: maíz, frijol o azúcar por bulto, carbón, con precio claro.</p>';
@@ -594,7 +594,8 @@ function bindCanal(sub){
     q("btnGPedir").onclick = () => copiar("¡Hola! 😊 Gracias por comprar en *" + S.cfg.nombre + "*. ¿Nos ayudas con una reseña en Google? Nos ayuda mucho a que más vecinos nos encuentren. 🙏" + (S.mkt.linkResenas ? "\n👉 " + S.mkt.linkResenas : "\n(Busca \"" + S.cfg.nombre + "\" en Google Maps → Escribir una reseña)"));
   }
   if (sub === "grupos") {
-    q("btnGrAdd").onclick = async () => { const n = q("grNom").value.trim(); if (!n) return; S.mkt.grupos.push({ id: uid(), nombre: n, ult: "", excluidoHasta: "" }); await guardarMkt(); render(); };
+    bindLema();
+    q("btnGrAdd").onclick = async () => { const n = q("grNom").value.trim(); if (!n) return; const u = q("grUrl").value.trim(); S.mkt.grupos.push({ id: uid(), nombre: n, url: /^https:\/\/(www\.|m\.)?facebook\.com\//.test(u) ? u : "", ult: "", excluidoHasta: "" }); await guardarMkt(); render(); };
     $app.querySelectorAll("[data-grdel]").forEach(b => b.onclick = async () => { S.mkt.grupos.splice(Number(b.dataset.grdel), 1); await guardarMkt(); render(); });
     $app.querySelectorAll("[data-grdia]").forEach(b => b.onchange = async () => { S.mkt.diasGrupos = [...$app.querySelectorAll("[data-grdia]")].filter(x => x.checked).map(x => Number(x.dataset.grdia)); await guardarMkt(); });
     q("btnGrHoy").onclick = abrirGrupos;
